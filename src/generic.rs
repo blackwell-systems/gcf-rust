@@ -133,7 +133,7 @@ fn encode_root_array(arr: &[Value], out: &mut String, opts: &GenericOptions) {
         return;
     }
     if let Some(fields) = tabular_fields(arr) {
-        encode_tabular("## ", arr, &fields, out, 0, opts);
+        encode_tabular("## ", arr, &fields, out, 0, opts, true);
         return;
     }
     encode_expanded("## ", arr, out, 0, opts);
@@ -170,6 +170,7 @@ fn encode_named_array(
             out,
             depth,
             opts,
+            true,
         );
         return;
     }
@@ -468,8 +469,9 @@ fn encode_tabular(
     out: &mut String,
     depth: usize,
     opts: &GenericOptions,
+    factor_const: bool,
 ) {
-    encode_tabular_inner(header_prefix, arr, fields, out, depth, opts, false);
+    encode_tabular_inner(header_prefix, arr, fields, out, depth, opts, false, factor_const);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -481,6 +483,7 @@ fn encode_tabular_inner(
     depth: usize,
     opts: &GenericOptions,
     keyed: bool,
+    factor_const: bool,
 ) {
     let prefix = indent(depth);
 
@@ -553,7 +556,68 @@ fn encode_tabular_inner(
         }
     }
 
-    let header_fields: Vec<&str> = columns.iter().map(|c| c.header_name.as_str()).collect();
+    // Constant-column factoring (SPEC 7.4.7): a plain scalar column identical across
+    // every record is declared once in the header as name=value and omitted from the
+    // rows. Mandatory canonical for tabular arrays, gated off for keyed maps and the
+    // nested-attachment path (factor_const). At least one per-record column remains.
+    let mut const_col = vec![false; columns.len()];
+    let mut const_header_val = vec![String::new(); columns.len()];
+    if factor_const && !keyed && arr.len() >= 2 {
+        for (j, col) in columns.iter().enumerate() {
+            if !matches!(col.col_type, FlatColType::Original) {
+                continue; // only plain scalar columns qualify, never flattened/attachment
+            }
+            let mut first = String::new();
+            let mut first_set = false;
+            let mut is_const = true;
+            for item in arr {
+                let v = item.as_object().and_then(|m| m.get(&col.field));
+                match v {
+                    None => {
+                        is_const = false;
+                        break;
+                    }
+                    Some(val) if val.is_object() || val.is_array() => {
+                        is_const = false;
+                        break;
+                    }
+                    Some(val) => {
+                        let cv = crate::constant_grouping::format_const_value(val);
+                        if !first_set {
+                            first = cv;
+                            first_set = true;
+                        } else if cv != first {
+                            is_const = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if is_const {
+                const_col[j] = true;
+                const_header_val[j] = first;
+            }
+        }
+        // At least one per-record column MUST remain. If every column is constant
+        // (an array of identical objects), leave the last union field unfactored.
+        let bare = const_col.iter().filter(|c| !**c).count();
+        if bare == 0 {
+            let last = const_col.len() - 1;
+            const_col[last] = false;
+        }
+    }
+
+    let header_fields: Vec<String> = columns
+        .iter()
+        .enumerate()
+        .map(|(i, col)| {
+            if const_col[i] {
+                format!("{}={}", col.header_name, const_header_val[i])
+            } else {
+                col.header_name.clone()
+            }
+        })
+        .collect();
     let br = if keyed { ":]" } else { "]" };
     out.push_str(&format!(
         "{}[{}{}{{{}}}\n",
@@ -665,7 +729,14 @@ fn encode_tabular_inner(
             }
         }
 
-        let row = cells.join("|");
+        // Omit constant columns from the per-row cells (SPEC 7.4.7.3).
+        let row_cells: Vec<String> = cells
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| !const_col[*j])
+            .map(|(_, c)| c.clone())
+            .collect();
+        let row = row_cells.join("|");
         if row_has_attachment {
             out.push_str(&format!("{}@{} {}\n", prefix, i, row));
         } else {
@@ -811,6 +882,7 @@ fn encode_attachment_array(
             out,
             depth,
             opts,
+            false,
         );
     } else {
         encode_expanded(&format!("{}.{} ", att_prefix, fk), arr, out, depth, opts);
@@ -876,6 +948,7 @@ fn encode_expanded_array_item(
             out,
             depth + 1,
             opts,
+            false,
         );
     } else {
         encode_expanded(&format!("{}@{} ", prefix, idx), arr, out, depth + 1, opts);
@@ -992,7 +1065,7 @@ fn encode_keyed_map(
         })
         .collect();
 
-    encode_tabular_inner(header_prefix, &arr, &fields, out, depth, opts, true);
+    encode_tabular_inner(header_prefix, &arr, &fields, out, depth, opts, true, false);
 }
 
 /// Build the header prefix for a keyed block. `named` distinguishes an anonymous

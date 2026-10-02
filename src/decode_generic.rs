@@ -420,7 +420,58 @@ fn parse_array_from_header(
     // Tabular.
     if after.starts_with('{') {
         let brace_end = find_closing_brace(after).ok_or("invalid field declaration")?;
-        let fields = split_field_decl(&after[..brace_end + 1])?;
+        let decl_str = &after[..brace_end + 1];
+        let group_clause = after[brace_end + 1..].trim();
+
+        // Value-grouping (SPEC 7.4.8): non-keyed tabular array with a group= clause.
+        if !keyed && group_clause.starts_with("group=") {
+            let entries = crate::constant_grouping::parse_field_entries(decl_str)?;
+            return crate::constant_grouping::decode_grouped_array(
+                lines,
+                header_line,
+                depth,
+                &entries,
+                group_clause,
+                count,
+            );
+        }
+        if !group_clause.is_empty() {
+            return Err(format!(
+                "malformed_header_field: unexpected content after field declaration: {}",
+                group_clause
+            ));
+        }
+
+        // Constant-column factoring (SPEC 7.4.7): a non-keyed tabular array whose field
+        // declaration carries name=value entries (or a stray @, which is valid only with
+        // a group= clause). The common case (no "=" or "@") takes the plain path.
+        if !keyed && (decl_str.contains('=') || decl_str.contains('@')) {
+            let entries = crate::constant_grouping::parse_field_entries(decl_str)?;
+            let mut has_const = false;
+            for e in &entries {
+                if e.is_key {
+                    return Err(format!(
+                        "invalid field name: @{} (an @ key column is valid only in a grouped section)",
+                        e.name
+                    ));
+                }
+                if e.is_const {
+                    has_const = true;
+                }
+            }
+            if has_const {
+                return crate::constant_grouping::decode_constant_array(
+                    lines,
+                    header_line,
+                    depth,
+                    &entries,
+                    count,
+                );
+            }
+            // No constants after all (e.g. a quoted name containing "="): plain path.
+        }
+
+        let fields = split_field_decl(decl_str)?;
         let (rows, consumed) = parse_tabular_body(lines, header_line + 1, depth, &fields, count)?;
         if count >= 0 && rows.len() as i64 != count {
             return Err(format!(
@@ -448,7 +499,7 @@ fn parse_array_from_header(
     Ok((Value::Array(items), consumed + 1))
 }
 
-fn parse_tabular_body(
+pub(crate) fn parse_tabular_body(
     lines: &[String],
     start: usize,
     depth: usize,
@@ -499,7 +550,7 @@ fn keyed_rows_to_map(rows: Vec<Value>, fields: &[String]) -> Result<Map<String, 
 /// top-level keys (sibling path columns sharing a parent) are emitted once at
 /// the parent's first occurrence. Any keys present in the row but not implied by
 /// the declared fields are appended in their current order.
-fn reorder_row_by_fields(row: Map<String, Value>, fields: &[String]) -> Map<String, Value> {
+pub(crate) fn reorder_row_by_fields(row: Map<String, Value>, fields: &[String]) -> Map<String, Value> {
     let mut ordered_keys: Vec<String> = Vec::new();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     for f in fields {
@@ -1151,7 +1202,7 @@ fn parse_expanded_body(
     Ok((items, i - start))
 }
 
-fn parse_count(s: &str) -> Result<usize, String> {
+pub(crate) fn parse_count(s: &str) -> Result<usize, String> {
     if s == "0" {
         return Ok(0);
     }

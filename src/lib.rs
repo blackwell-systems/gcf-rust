@@ -36,6 +36,7 @@
 //! assert_eq!(decoded.tool, "context_for_task");
 //! ```
 
+pub mod constant_grouping;
 pub mod decode;
 pub mod decode_generic;
 pub mod delta;
@@ -49,6 +50,7 @@ pub mod stream;
 pub mod stream_generic;
 pub mod types;
 
+pub use constant_grouping::encode_generic_grouped;
 pub use decode::{decode, DecodeError};
 pub use decode_generic::decode_generic;
 pub use delta::{decode_delta, encode_delta, verify_delta};
