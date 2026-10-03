@@ -135,7 +135,9 @@ pub(crate) fn parse_const_value(tok: &str) -> Result<Value, String> {
         );
     }
     if tok == "~" {
-        return Err("invalid_const_value: absent marker ~ is not valid in a field declaration".into());
+        return Err(
+            "invalid_const_value: absent marker ~ is not valid in a field declaration".into(),
+        );
     }
     // Reject only a complete attachment marker, mirroring the encoder's Section 2.4
     // quoting predicate (bare "^", or "^{...}" ending in "}"). A "^{"-prefixed token
@@ -289,7 +291,10 @@ pub(crate) fn decode_constant_array(
         let mut nm = Map::new();
         for k in &plan {
             if k.is_const {
-                nm.insert(k.name.clone(), const_vals.get(&k.name).cloned().unwrap_or(Value::Null));
+                nm.insert(
+                    k.name.clone(),
+                    const_vals.get(&k.name).cloned().unwrap_or(Value::Null),
+                );
                 continue;
             }
             if let Some(v) = rm.get(&k.name) {
@@ -373,8 +378,8 @@ fn parse_group_subheader(content: &str) -> Result<(String, Value, i64), String> 
     }
     let col_eq_val = &content[..cnt_open];
     let eq = index_unquotered_eq_checked(col_eq_val)?;
-    let col_name = parse_header_key(&col_eq_val[..eq])
-        .map_err(|e| format!("invalid_group_header: {}", e))?;
+    let col_name =
+        parse_header_key(&col_eq_val[..eq]).map_err(|e| format!("invalid_group_header: {}", e))?;
     let val_tok = &col_eq_val[eq + 1..];
     let v = parse_const_value(val_tok)?;
     Ok((col_name, v, n as i64))
@@ -410,7 +415,9 @@ pub(crate) fn decode_grouped_array(
         }
     }
     if key_count != 1 {
-        return Err("invalid_group_header: a grouped section requires exactly one @ key column".into());
+        return Err(
+            "invalid_group_header: a grouped section requires exactly one @ key column".into(),
+        );
     }
     let key_name = entries
         .iter()
@@ -551,7 +558,10 @@ pub(crate) fn decode_grouped_array(
                 }
             }
             let kv = nm.get(&key_name).ok_or_else(|| {
-                format!("invalid_group_header: record missing key column {:?}", key_name)
+                format!(
+                    "invalid_group_header: record missing key column {:?}",
+                    key_name
+                )
             })?;
             let ks = scalar_group_key(kv);
             if !seen_keys.insert(ks.clone()) {
@@ -612,7 +622,8 @@ pub fn encode_generic_grouped(
             return Err("value-grouping requires an array of objects".into());
         }
     }
-    let fields = tabular_fields(arr).ok_or("value-grouping requires an array of objects with fields")?;
+    let fields =
+        tabular_fields(arr).ok_or("value-grouping requires an array of objects with fields")?;
     if !fields.iter().any(|f| f == key_field) {
         return Err(format!(
             "value-grouping: key field {:?} not present in the records",

@@ -44,10 +44,31 @@ impl Rng {
 // subheader, or another shape's marker must still decode as plain data, never
 // reclassify the payload.
 const HAZARD_STRINGS: &[&str] = &[
-    "group=dept", "group=", "region=us-east", "= [1]", "k=v [1]",
-    "dept=Sales [2]", "}", "{a}", "[2]", "[2:]", "[0]", "[?]",
-    "## section", ".field", "@id", "@0", "a|b", "-", "~",
-    "^", "^{abc", "^{a}", "^{", "^x", "^{a,b}",
+    "group=dept",
+    "group=",
+    "region=us-east",
+    "= [1]",
+    "k=v [1]",
+    "dept=Sales [2]",
+    "}",
+    "{a}",
+    "[2]",
+    "[2:]",
+    "[0]",
+    "[?]",
+    "## section",
+    ".field",
+    "@id",
+    "@0",
+    "a|b",
+    "-",
+    "~",
+    "^",
+    "^{abc",
+    "^{a}",
+    "^{",
+    "^x",
+    "^{a,b}",
 ];
 
 // Adversarial scalar pool: markers, delimiters, numeric-like, quoting-triggers, plus
@@ -71,7 +92,11 @@ fn gen_adversarial_scalar(rng: &mut Rng) -> Value {
         _ => {
             let n = 1 + rng.below(4);
             let alphabet = ['a', 'B', '0', '=', '|', ',', '"', '>', '中'];
-            Value::String((0..n).map(|_| alphabet[rng.below(alphabet.len())]).collect())
+            Value::String(
+                (0..n)
+                    .map(|_| alphabet[rng.below(alphabet.len())])
+                    .collect(),
+            )
         }
     }
 }
@@ -92,7 +117,11 @@ fn gen_scalar(rng: &mut Rng) -> Value {
         _ => {
             let n = 1 + rng.below(5);
             let alphabet = ['a', 'b', 'c', 'X', 'y', 'z', '0', '1'];
-            Value::String((0..n).map(|_| alphabet[rng.below(alphabet.len())]).collect())
+            Value::String(
+                (0..n)
+                    .map(|_| alphabet[rng.below(alphabet.len())])
+                    .collect(),
+            )
         }
     }
 }
@@ -120,7 +149,9 @@ fn gen_key(rng: &mut Rng) -> String {
         _ => {
             let alphabet = ['a', 'B', ' ', '>', ',', '中', '='];
             let n = 1 + rng.below(4);
-            (0..n).map(|_| alphabet[rng.below(alphabet.len())]).collect()
+            (0..n)
+                .map(|_| alphabet[rng.below(alphabet.len())])
+                .collect()
         }
     }
 }
@@ -240,8 +271,8 @@ fn gen_grouped_set(rng: &mut Rng) -> (Value, String, String) {
     let key_field = "k".to_string();
     let group_field = "g".to_string();
     let n = 2 + rng.below(8); // 2..9 records
-    // a small pool of distinct group values, drawn from the hazard pool so a group
-    // value may mimic a subheader, a clause, or another marker and must still round-trip.
+                              // a small pool of distinct group values, drawn from the hazard pool so a group
+                              // value may mimic a subheader, a clause, or another marker and must still round-trip.
     let pool_size = 1 + rng.below(4);
     let mut pool: Vec<Value> = Vec::new();
     let mut seen = std::collections::HashSet::new();

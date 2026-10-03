@@ -550,7 +550,10 @@ fn keyed_rows_to_map(rows: Vec<Value>, fields: &[String]) -> Result<Map<String, 
 /// top-level keys (sibling path columns sharing a parent) are emitted once at
 /// the parent's first occurrence. Any keys present in the row but not implied by
 /// the declared fields are appended in their current order.
-pub(crate) fn reorder_row_by_fields(row: Map<String, Value>, fields: &[String]) -> Map<String, Value> {
+pub(crate) fn reorder_row_by_fields(
+    row: Map<String, Value>,
+    fields: &[String],
+) -> Map<String, Value> {
     let mut ordered_keys: Vec<String> = Vec::new();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     for f in fields {

@@ -471,7 +471,16 @@ fn encode_tabular(
     opts: &GenericOptions,
     factor_const: bool,
 ) {
-    encode_tabular_inner(header_prefix, arr, fields, out, depth, opts, false, factor_const);
+    encode_tabular_inner(
+        header_prefix,
+        arr,
+        fields,
+        out,
+        depth,
+        opts,
+        false,
+        factor_const,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
